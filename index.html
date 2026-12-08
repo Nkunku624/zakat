@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Закат</title>
-<meta name="claude:search" content="3D-сцена: двое стоят по колено в снегу спиной к зрителю, держатся за руки и смотрят на закат над горами. Небо с подсвеченными облаками, слоистые хребты в дымке, полоса леса, искрящийся снег, длинные синие тени, цепочки глубоких следов, позёмка в лучах низкого солнца, шарф на ветру. Ползунок опускает солнце за горы до сумерек со звёздами; сцену можно вращать. Похоже на интерактивную открытку или заставку.">
+<meta name="claude:search" content="3D-сцена: двое стоят по колено в снегу спиной к зрителю, держатся за руки и смотрят на закат над горами. Над горизонтом облаками написано огромное слово OXXXYMIRON, подсвеченное закатом. Небо с подсвеченными облаками, слоистые хребты в дымке, полоса леса, искрящийся снег, длинные синие тени, цепочки глубоких следов, позёмка в лучах низкого солнца, шарф на ветру. Ползунок опускает солнце за горы до сумерек со звёздами; сцену можно вращать. Похоже на интерактивную открытку или заставку.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=PT+Sans:wght@400;700&display=swap">
@@ -22,7 +22,6 @@ body{background:#1a1424;color:var(--ink);font:16px/1.55 "PT Sans",system-ui,sans
 #c:active{cursor:grabbing}
 .top{position:absolute;top:0;left:0;padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:min(560px,92vw);pointer-events:none}
 h1{font:600 clamp(38px,5.2vw,52px)/1.05 "Cormorant Garamond",Georgia,serif;letter-spacing:-.02em;margin:0 0 6px;text-shadow:0 1px 14px rgba(20,10,30,.55)}
-.sub{margin:0;color:var(--soft);font:italic 500 clamp(19px,2.1vw,23px)/1.3 "Cormorant Garamond",Georgia,serif;text-shadow:0 1px 10px rgba(20,10,30,.7)}
 .hint{position:absolute;left:max(5vw,16px);bottom:clamp(20px,4vw,40px);margin:0;color:var(--soft);font-size:14px;pointer-events:none;text-shadow:0 1px 8px rgba(10,5,20,.9)}
 #load{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);margin:0;color:var(--soft);font-size:15px;transition:opacity 1.2s;pointer-events:none;text-align:center;max-width:80vw}
 #load.done{opacity:0}
@@ -40,7 +39,6 @@ h1{font:600 clamp(38px,5.2vw,52px)/1.05 "Cormorant Garamond",Georgia,serif;lette
 <canvas id="c" aria-label="3D-сцена: двое стоят по колено в снегу и смотрят на закат"></canvas>
 <header class="top">
 <h1>Закат</h1>
-<p class="sub">Снег по колено, рука в руке, и солнце уходит за горы.</p>
 </header>
 <p class="hint">Крути сцену мышкой или пальцем, колесо — ближе и дальше</p>
 <p id="load">Солнце опускается…</p>
@@ -130,8 +128,24 @@ vec3 skyCol(vec3 d,float disk){
  return c;
 }`;
 const VW='varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}';
-const sky=new THREE.Mesh(new THREE.SphereGeometry(3000,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:SU,vertexShader:VW,
-fragmentShader:SKY+'varying vec3 vW;void main(){gl_FragColor=vec4(skyCol(normalize(vW-cameraPosition),1.0),1.0);}'}));
+/* a huge inscription written in cloud across the sky, lit by the sunset from below like the stratus */
+const TXW=2048,TXH=360,txC=document.createElement('canvas');txC.width=TXW;txC.height=TXH;
+const txT=new THREE.CanvasTexture(txC);txT.minFilter=THREE.LinearFilter;txT.generateMipmaps=false;
+const drawTx=()=>{const g=txC.getContext('2d'),w='OXXXYMIRON';g.fillStyle='#000';g.fillRect(0,0,TXW,TXH);let f=300;g.font=`700 ${f}px "PT Sans",Arial,sans-serif`;f=Math.min(300,f*1860/g.measureText(w).width);
+g.font=`700 ${f}px "PT Sans",Arial,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.shadowColor='#fff';for(const b of[34,16,6]){g.shadowBlur=b;g.fillText(w,TXW/2,TXH/2+f*.04)}txT.needsUpdate=true};
+drawTx();if(document.fonts)document.fonts.load('700 100px "PT Sans"').then(drawTx).catch(()=>{});
+const SKU={uSun:SU.uSun,uT:SU.uT,uTx:{value:txT},uTR:{value:new THREE.Vector4(-.38,.38,.113,.247)}};
+const sky=new THREE.Mesh(new THREE.SphereGeometry(3000,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:SKU,vertexShader:VW,
+fragmentShader:SKY+`varying vec3 vW;uniform sampler2D uTx;uniform vec4 uTR;
+void main(){vec3 d=normalize(vW-cameraPosition),c=skyCol(d,1.0);
+float az=atan(d.x,-d.z),el=asin(clamp(d.y,-1.0,1.0));vec2 uv=vec2((az-uTR.x)/(uTR.y-uTR.x),(el-uTR.z)/(uTR.w-uTR.z));
+if(uv.x>0.0&&uv.x<1.0&&uv.y>0.0&&uv.y<1.0){
+ float a=texture2D(uTx,uv).r,n=fbm(uv*vec2(30.0,5.0)+vec2(uT*0.015,0.0))-0.5,den=smoothstep(0.3,0.7,a+n*0.5)*0.96;
+ float sy=uSun.y,g=max(dot(d,uSun),0.0),up=smoothstep(-0.11,0.09,sy),gl=smoothstep(-0.13,0.01,sy),lit=pow(g*0.5+0.5,3.0);
+ vec3 cl=mix(vec3(0.06,0.04,0.09),vec3(1.0,0.38,0.3),lit*gl)*mix(0.35,1.0,up)+vec3(2.2,0.9,0.36)*pow(g,7.0)*gl;
+ cl+=vec3(2.6,1.2,0.5)*smoothstep(0.1,0.45,a)*(1.0-smoothstep(0.5,0.9,a))*pow(g,10.0)*gl;
+ cl*=0.75+0.4*(1.0-uv.y);c=mix(c,cl,den);}
+gl_FragColor=vec4(c,1.0);}`}));
 sky.renderOrder=-5;scene.add(sky);
 const starMat=new THREE.PointsMaterial({size:1.7*PR,sizeAttenuation:false,vertexColors:true,map:dot,transparent:true,opacity:0,depthWrite:false,fog:false});
 {const n=1800,p=new Float32Array(n*3),c=new Float32Array(n*3);for(let i=0;i<n;i++){const u=R()*Math.PI*2,v=.05+R()*.95,s=Math.sqrt(1-v*v);p.set([Math.cos(u)*s*2800,v*2800,Math.sin(u)*s*2800],i*3);const b=.3+R()*.7;c.set([b*.9,b*.92,b],i*3)}
@@ -322,7 +336,7 @@ const finalPass=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{val
 vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
 fragmentShader:'uniform sampler2D tDiffuse;uniform float uTime,uExp;uniform vec2 uPx;varying vec2 vUv;vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(0.0031308,c));}vec3 tm(vec2 u){return aces(texture2D(tDiffuse,u).rgb*uExp);}void main(){vec3 c0=tm(vUv);vec3 bl=(tm(vUv+vec2(uPx.x,0.0))+tm(vUv-vec2(uPx.x,0.0))+tm(vUv+vec2(0.0,uPx.y))+tm(vUv-vec2(0.0,uPx.y)))*0.25;vec3 c=srgb(clamp(c0+(c0-bl)*0.45,0.0,1.0));float v=smoothstep(1.2,0.3,length((vUv-0.5)*vec2(1.2,1.0)));c*=mix(0.62,1.0,v);float g=fract(sin(dot(vUv*vec2(1717.0,1313.0)+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(g-0.5)*0.012;gl_FragColor=vec4(c,1.0);}'});
 composer.addPass(finalPass);
-const resize=()=>{const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight;renderer.setSize(w,h,false);composer.setSize(w,h);finalPass.uniforms.uPx.value.set(1/(w*PR),1/(h*PR));camera.aspect=w/h;camera.fov=w<600?55:42;camera.updateProjectionMatrix();AU.uPS.value=h*PR/(2*Math.tan(camera.fov*Math.PI/360))};
+const resize=()=>{const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight;renderer.setSize(w,h,false);composer.setSize(w,h);finalPass.uniforms.uPx.value.set(1/(w*PR),1/(h*PR));camera.aspect=w/h;camera.fov=w<600?55:42;camera.updateProjectionMatrix();{const hh=Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect),a=Math.min(.384,.85*hh);SKU.uTR.value.set(-a,a,.113,.113+2*a*TXH/TXW)}AU.uPS.value=h*PR/(2*Math.tan(camera.fov*Math.PI/360))};
 const ro=new ResizeObserver(resize);ro.observe(canvas);resize();
 
 /* loop */
@@ -340,7 +354,7 @@ const gust=1+.6*Math.sin(T*.31)+.3*Math.sin(T*1.13);W+=dt*gust;AU.uW.value=W;AU.
 updScarf(T,gust);
 for(const s of breath){const u=s.userData,t=((T*.27+u.ph)%1)*1.3;const p=people[u.i].position;if(t<1){s.position.set(p.x+t*.16,p.y+u.hy+t*.1,p.z-.16-t*.05);s.scale.setScalar(.06+t*.22);
 tmp.copy(s.position).sub(camera.position).normalize();const f=Math.pow(Math.max(tmp.dot(sun),0),4);s.material.color.copy(sunCol).multiplyScalar(.25+2.2*f*vis).add({r:.1,g:.11,b:.16});s.material.opacity=.16*Math.sin(Math.PI*t)}else s.material.opacity=0}
-if(controls.autoRotate){const az=controls.getAzimuthalAngle();if(az>.5)controls.autoRotateSpeed=-Math.abs(controls.autoRotateSpeed);else if(az<-.5)controls.autoRotateSpeed=Math.abs(controls.autoRotateSpeed)}
+if(controls.autoRotate){const az=controls.getAzimuthalAngle();if(az>.25)controls.autoRotateSpeed=-Math.abs(controls.autoRotateSpeed);else if(az<-.25)controls.autoRotateSpeed=Math.abs(controls.autoRotateSpeed)}
 controls.update();camera.updateMatrixWorld();FU.uSunV.value.copy(sun).transformDirection(camera.matrixWorldInverse);
 finalPass.uniforms.uTime.value=T%10;composer.render();
 if(first){first=false;load.classList.add('done')}
