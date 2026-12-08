@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Закат</title>
+<meta name="claude:search" content="3D-сцена: двое стоят по колено в снегу спиной к зрителю, держатся за руки и смотрят на закат над горами. Небо с подсвеченными облаками, слоистые хребты в дымке, полоса леса, искрящийся снег, длинные синие тени, цепочки глубоких следов, позёмка в лучах низкого солнца, шарф на ветру. Ползунок опускает солнце за горы до сумерек со звёздами; сцену можно вращать. Похоже на интерактивную открытку или заставку.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=PT+Sans:wght@400;700&display=swap">
+<style>
+/* VOICE hushed and warm, almost no words
+   IDEA a winter evening photograph: two people knee-deep in a snowfield watching the sun go down behind the mountains
+   PICTURE full-screen 3D scene from behind them: lit stratus, hazy ranges, a forest line, sparkling snow, long blue shadows, two trails of deep steps
+   COLOUR sunset gold and rose against violet-blue snow shadow; a burgundy scarf and rust mittens as the small warm accents
+   TYPE Cormorant Garamond for the title, PT Sans for the small text and controls
+   LAYOUT title top-left in the sky, the sun control bottom-right, hint bottom-left; on a phone the control spans the bottom */
+:root{color-scheme:dark;--ink:#fff3ea;--soft:#ead6d6;--sun:#ffbf7a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#1a1424;color:var(--ink);font:16px/1.55 "PT Sans",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+.top{position:absolute;top:0;left:0;padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:min(560px,92vw);pointer-events:none}
+h1{font:600 clamp(38px,5.2vw,52px)/1.05 "Cormorant Garamond",Georgia,serif;letter-spacing:-.02em;margin:0 0 6px;text-shadow:0 1px 14px rgba(20,10,30,.55)}
+.sub{margin:0;color:var(--soft);font:italic 500 clamp(19px,2.1vw,23px)/1.3 "Cormorant Garamond",Georgia,serif;text-shadow:0 1px 10px rgba(20,10,30,.7)}
+.hint{position:absolute;left:max(5vw,16px);bottom:clamp(20px,4vw,40px);margin:0;color:var(--soft);font-size:14px;pointer-events:none;text-shadow:0 1px 8px rgba(10,5,20,.9)}
+#load{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);margin:0;color:var(--soft);font-size:15px;transition:opacity 1.2s;pointer-events:none;text-align:center;max-width:80vw}
+#load.done{opacity:0}
+.ctl{position:absolute;right:max(5vw,16px);bottom:clamp(20px,4vw,40px);display:flex;align-items:center;gap:12px;padding:6px 8px 6px 18px;border-radius:999px;background:rgba(30,18,40,.38);border:1px solid rgba(255,200,150,.28);backdrop-filter:blur(6px)}
+.ctl label{font-size:15px;color:var(--soft)}
+.ctl input{width:clamp(120px,16vw,200px);height:44px;accent-color:var(--sun);cursor:pointer;margin:0}
+.ctl output{font-variant-numeric:tabular-nums;width:3.4em;text-align:right;color:var(--sun);font-weight:700;white-space:nowrap}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,190,130,.5);background:rgba(255,150,80,.16);color:#ffe6cf;font:700 15px/1 "PT Sans",system-ui,sans-serif;cursor:pointer}
+.btn:hover{background:rgba(255,150,80,.3)}
+.btn:focus-visible,.ctl input:focus-visible{outline:2px solid #ffd6a0;outline-offset:3px}
+@media(max-width:600px){.hint{display:none}.ctl{left:12px;right:12px;bottom:14px;justify-content:space-between}.ctl input{flex:1;width:auto}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D-сцена: двое стоят по колено в снегу и смотрят на закат"></canvas>
+<header class="top">
+<h1>Закат</h1>
+<p class="sub">Снег по колено, рука в руке, и солнце уходит за горы.</p>
+</header>
+<p class="hint">Крути сцену мышкой или пальцем, колесо — ближе и дальше</p>
+<p id="load">Солнце опускается…</p>
+<div class="ctl">
+<label for="el">Солнце</label>
+<input id="el" type="range" min="-5" max="10" step="0.1" value="5">
+<output id="elv" for="el">5.0°</output>
+<button class="btn" id="play" type="button" aria-pressed="true">Пауза</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const load=document.getElementById('load'),elIn=document.getElementById('el'),elOut=document.getElementById('elv'),play=document.getElementById('play');
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let elT=+elIn.value,elC=elT,playing=!RM;
+const showEl=()=>{elOut.textContent=(Math.round(elT*10)/10).toFixed(1).replace('-','−')+'°'};
+const setPlay=p=>{playing=p;play.textContent=p?'Пауза':'Пусть садится';play.setAttribute('aria-pressed',String(p))};
+elIn.addEventListener('input',()=>{elT=+elIn.value;showEl()});
+play.addEventListener('click',()=>{if(!playing&&elT<=-4.9){elT=8;elIn.value=elT;showEl()}setPlay(!playing)});
+setPlay(playing);showEl();
+
+try{
+if(!window.THREE||!THREE.EffectComposer||!THREE.OrbitControls)throw new Error('three');
+THREE.ColorManagement.legacyMode=false;
+const R=Math.random,V=(x,y,z)=>new THREE.Vector3(x,y,z),fr=v=>v-Math.floor(v);
+const sst=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+const PR=Math.min(window.devicePixelRatio||1,2);
+renderer.setPixelRatio(PR);renderer.physicallyCorrectLights=true;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x806070,.0022);
+const camera=new THREE.PerspectiveCamera(42,1,.05,4500);
+camera.position.set(.15,1.3,4.3);
+const controls=new THREE.OrbitControls(camera,canvas);
+controls.target.set(0,1.22,0);controls.enableDamping=true;controls.dampingFactor=.06;controls.enablePan=false;
+controls.minDistance=2.4;controls.maxDistance=9;controls.minAzimuthAngle=-.72;controls.maxAzimuthAngle=.72;
+controls.minPolarAngle=1.15;controls.maxPolarAngle=1.63;
+controls.autoRotate=!RM;controls.autoRotateSpeed=.12;
+controls.addEventListener('start',()=>{controls.autoRotate=false});
+
+const tex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');draw(g,w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t};
+const dot=tex(64,64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.35,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
+
+/* the sun: azimuth just right of straight ahead, so from the start it shines in the gap between the two */
+const sun=V(0,.1,-1).normalize(),SAZ=-.035,SU={uSun:{value:sun},uT:{value:0}};
+const setSun=d=>{const e=d*Math.PI/180;sun.set(Math.sin(SAZ)*Math.cos(e),Math.sin(e),-Math.cos(SAZ)*Math.cos(e))};
+
+/* sky: sunset gradient, the glow and disc of the sun, the belt of Venus opposite, thin stratus lit from below */
+const SKY=`
+uniform vec3 uSun;uniform float uT;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x),f.y);}
+float fbm(vec2 p){float s=0.0,a=0.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=0.5;}return s;}
+vec3 skyCol(vec3 d,float disk){
+ float sy=uSun.y,up=smoothstep(-0.11,0.09,sy),gl=smoothstep(-0.13,0.01,sy),h=max(d.y,0.0),mu=dot(d,uSun),g=max(mu,0.0);
+ vec2 dx=normalize(d.xz+vec2(1e-5)),sx=normalize(uSun.xz);float az=dot(dx,sx)*0.5+0.5;
+ vec3 zen=mix(vec3(0.003,0.005,0.017),vec3(0.035,0.07,0.19),up);
+ vec3 mid=mix(vec3(0.016,0.016,0.045),vec3(0.15,0.09,0.2),up);
+ vec3 horS=mix(vec3(0.24,0.065,0.07),vec3(1.45,0.6,0.25),up);
+ vec3 horA=mix(vec3(0.045,0.045,0.1),vec3(0.34,0.25,0.4),up);
+ vec3 c=mix(mix(horA,horS,pow(az,3.0)),mid,smoothstep(0.0,0.22,h));
+ c=mix(c,zen,smoothstep(0.06,0.5,h));
+ c+=vec3(1.7,0.66,0.24)*pow(g,10.0)*exp(-h*3.5)*gl;
+ c+=vec3(4.0,1.7,0.6)*pow(g,200.0)*smoothstep(-0.07,0.01,sy)*(0.3+0.7*disk);
+ float anti=pow(max(-dot(dx,sx),0.0),1.5);
+ c+=vec3(0.3,0.13,0.2)*anti*exp(-pow((h-0.07)/0.05,2.0))*smoothstep(-0.14,-0.01,sy)*(1.0-smoothstep(0.06,0.16,sy));
+ if(d.y>0.0){
+  vec2 q=d.xz/(d.y+0.07);
+  float f=fbm(q*vec2(0.22,0.9)+vec2(uT*0.004,3.0)),f2=fbm(q*vec2(0.55,2.6)+vec2(uT*0.006,7.0));
+  float den=smoothstep(0.52,0.78,f*0.72+f2*0.36)*smoothstep(0.012,0.07,d.y)*(1.0-smoothstep(0.22,0.5,d.y));
+  float lit=pow(g*0.5+0.5,3.0);
+  vec3 cl=mix(vec3(0.05,0.035,0.08),vec3(0.95,0.33,0.26),lit*gl)*mix(0.35,1.0,up)+vec3(2.4,0.95,0.38)*pow(g,7.0)*gl;
+  cl+=vec3(3.0,1.4,0.55)*den*(1.0-den)*4.0*pow(g,24.0)*gl;
+  c=mix(c,cl,den*0.92);
+ }
+ c+=disk*smoothstep(0.99993,0.99996,mu)*mix(vec3(42.0,13.0,3.5),vec3(60.0,36.0,16.0),smoothstep(0.0,0.15,sy));
+ return c;
+}`;
+const VW='varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}';
+const sky=new THREE.Mesh(new THREE.SphereGeometry(3000,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:SU,vertexShader:VW,
+fragmentShader:SKY+'varying vec3 vW;void main(){gl_FragColor=vec4(skyCol(normalize(vW-cameraPosition),1.0),1.0);}'}));
+sky.renderOrder=-5;scene.add(sky);
+const starMat=new THREE.PointsMaterial({size:1.7*PR,sizeAttenuation:false,vertexColors:true,map:dot,transparent:true,opacity:0,depthWrite:false,fog:false});
+{const n=1800,p=new Float32Array(n*3),c=new Float32Array(n*3);for(let i=0;i<n;i++){const u=R()*Math.PI*2,v=.05+R()*.95,s=Math.sqrt(1-v*v);p.set([Math.cos(u)*s*2800,v*2800,Math.sin(u)*s*2800],i*3);const b=.3+R()*.7;c.set([b*.9,b*.92,b],i*3)}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('color',new THREE.BufferAttribute(c,3));const st=new THREE.Points(g,starMat);st.renderOrder=-4;scene.add(st)}
+
+/* mountain ranges: profiles made here, so the light knows when the sun drops behind them */
+const PN=4096,U0=-1.8,U1=1.8,PD=new Float32Array(PN*4);
+const n1=(x,s)=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f),h=k=>fr(Math.sin(k*127.1+s*311.7)*43758.5453);return h(i)+(h(i+1)-h(i))*u};
+const rdg=(u,f,s)=>{let v=0,a=.55;for(let i=0;i<8;i++){v+=a*(1-Math.abs(n1(u*f,s+i*7.3)*2-1));f*=2.07;a*=.47}return v};
+const LAY=[{R:1750,B:-32,A:200,f:2.3,s:11,H:.74,C:[.11,.085,.16]},{R:950,B:-22,A:85,f:3.4,s:23,H:.52,C:[.055,.045,.1]},{R:480,B:-15,A:30,f:5.1,s:37,H:.32,C:[.025,.026,.055]}];
+for(let i=0;i<PN;i++){const u=U0+(U1-U0)*i/(PN-1);LAY.forEach((L,k)=>{PD[i*4+k]=L.B+L.A*Math.pow(rdg(u,L.f,L.s),1.5)})}
+const ptex=new THREE.DataTexture(PD,PN,1,THREE.RGBAFormat,THREE.FloatType);ptex.minFilter=ptex.magFilter=THREE.NearestFilter;ptex.needsUpdate=true;
+const profAt=(u,k)=>{const x=(u-U0)/(U1-U0)*(PN-1),i=Math.floor(x),f=x-i;return PD[i*4+k]+(PD[i*4+4+k]-PD[i*4+k])*f};
+const ridgeEl=LAY.reduce((m,L,k)=>Math.max(m,Math.atan((profAt(SAZ,k)-1.3)/L.R)),-1);
+LAY.forEach((L,k)=>{const geo=new THREE.CylinderGeometry(L.R,L.R,L.A+20,320,1,true,Math.PI-(U1-U0)/2,U1-U0);
+const m=new THREE.Mesh(geo,new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,fog:false,extensions:{derivatives:true},
+uniforms:{uSun:SU.uSun,uT:SU.uT,uP:{value:ptex},uM:{value:new THREE.Vector4(+(k==0),+(k==1),+(k==2),0)},uR:{value:L.R},uA:{value:L.A},uH:{value:L.H},uC:{value:new THREE.Vector3(...L.C)}},vertexShader:VW,
+fragmentShader:SKY+`varying vec3 vW;uniform sampler2D uP;uniform vec4 uM;uniform float uR,uA,uH;uniform vec3 uC;
+float prof(float u){float x=clamp((u-(${U0.toFixed(2)}))/${(U1-U0).toFixed(2)},0.0,1.0)*${PN-1}.0;float i=floor(x),f=x-i;return mix(dot(texture2D(uP,vec2((i+0.5)/${PN}.0,0.5)),uM),dot(texture2D(uP,vec2((i+1.5)/${PN}.0,0.5)),uM),f);}
+void main(){float u=atan(vW.x,-vW.z),r=prof(u),dy=r-vW.y,al=clamp(dy/max(fwidth(vW.y),1e-4)+0.5,0.0,1.0);if(al<=0.0)discard;
+vec3 d=normalize(vW-cameraPosition),hz=skyCol(vec3(d.x,0.012,d.z),0.0);float t=clamp(dy/uA,0.0,1.0);
+vec3 c=mix(uC,hz*0.92,uH);c=mix(c,hz,smoothstep(0.35,1.0,t)*0.3);
+float sa=pow(max(dot(normalize(d.xz),normalize(uSun.xz)),0.0),90.0)*smoothstep(-0.03,0.04,uSun.y);
+c+=vec3(3.0,1.3,0.45)*exp(-dy/(uR*0.0009))*sa;gl_FragColor=vec4(c,al);}`}));
+m.position.y=L.B-5+(L.A+20)/2;m.renderOrder=-3+k*.1;scene.add(m)});
+/* two forest lines in the valley, drawn as fir silhouettes */
+for(const[Rr,th,sp,sd,hz,col]of[[230,15,2.6,5,.3,[.02,.022,.045]],[150,12,2.3,9,.16,[.01,.013,.025]]]){
+const geo=new THREE.CylinderGeometry(Rr,Rr,th+4,360,1,true,Math.PI-1.5,3);
+const m=new THREE.Mesh(geo,new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,fog:false,extensions:{derivatives:true},
+uniforms:{uSun:SU.uSun,uT:SU.uT,uR:{value:Rr},uB:{value:-7},uTH:{value:th},uSp:{value:sp},uS:{value:sd},uH:{value:hz},uC:{value:new THREE.Vector3(...col)}},vertexShader:VW,
+fragmentShader:SKY+`varying vec3 vW;uniform float uR,uB,uTH,uSp,uS,uH;uniform vec3 uC;
+void main(){float u=atan(vW.x,-vW.z),s=u*uR,y=vW.y-uB,cell=floor(s/uSp),m=-1e3;
+for(int q=0;q<10;q++){int k=q-2-5*(q/5);float row=float(q/5),c=cell+float(k)+row*0.5,hh=(1.0-0.25*row)*uTH*(0.35+0.65*pow(h21(vec2(c,uS)),0.7))*(0.75+0.25*sin(c*0.13+uS)),cx=(c+0.2+0.6*h21(vec2(uS+3.1+row,c)))*uSp,t=clamp((hh-y)/hh,0.0,1.0),tier=fract(t*5.0+h21(vec2(c,7.0)));
+float w=y>hh?-1.0:hh*0.17*t*(0.65+0.35*tier)+0.05;m=max(m,w-abs(s-cx));}m=max(m,(uTH*0.22-y)*4.0);
+float al=clamp(m/max(fwidth(s),1e-3)+0.5,0.0,1.0);if(al<=0.0)discard;
+vec3 d=normalize(vW-cameraPosition),hzc=skyCol(vec3(d.x,0.012,d.z),0.0);hzc=hzc/(1.0+hzc);vec3 c=mix(uC,hzc*0.7,uH+0.2*smoothstep(uTH*0.3,0.0,y));gl_FragColor=vec4(c,al);}`}));
+m.position.y=-7-2+(th+4)/2;m.renderOrder=-2+Rr*.001;scene.add(m)}
+
+/* snowfield: a fine grid where the two stand and where they walked, coarser further out; drifts, wind ridges, deep steps */
+const holes=[],hole=(x,z,r,d,rim,a=Math.PI/2)=>holes.push({x,z,r,d,rim,c:Math.cos(a),s:Math.sin(a)});
+const PA=V(-.36,0,0),PB=V(.34,0,.05);
+const txA=z=>PA.x-.045*z+.12*Math.sin(z*.35),txB=z=>PB.x+.03*z+.1*Math.sin(z*.3+1);
+for(const tx of[txA,txB])for(let k=0,z=.55;z<24;k++,z+=.62+.05*Math.sin(k*2.3))hole(tx(z)+(k%2?.1:-.1),z,.11,.42,.035);
+for(const p of[PA,PB]){hole(p.x,p.z,.3,.07,.06,0);hole(p.x-.1,p.z,.1,.12,.03);hole(p.x+.1,p.z,.1,.12,.03)}
+let tint=0;
+const hBase=(x,z)=>{const rr=Math.hypot(x,z),calm=.35+.65*sst(2,9,rr);
+let h=calm*(.16*Math.sin(x*.21+Math.sin(z*.13)*1.7)*Math.cos(z*.17+x*.05)+.07*Math.sin(x*.53-z*.41+1)+.03*Math.sin(x*1.3+z*.9));
+const s=x*2.3+Math.sin(z*.7+x*.2)*1.4+Math.sin(z*2.1)*.3;h+=.024*Math.pow(.5+.5*Math.sin(s),4)-.01;
+const ez=-13-3*Math.sin(x*.045)-.003*x*x;h-=7*sst(ez,ez-34,z);return h};
+const hAt=(x,z)=>{let h=hBase(x,z);tint=0;if(x>-2.5&&x<2.5&&z>-1&&z<25){
+for(const tx of[txA,txB])if(z>.15){const k=Math.exp(-(((x-tx(z))/.17)**2))*sst(.15,.7,z);h-=.1*k;tint+=.35*k}
+for(const o of holes){const dx=x-o.x,dz=z-o.z;if(Math.abs(dx)>2.4*o.r||Math.abs(dz)>2.4*o.r)continue;const al=(dx*o.c+dz*o.s)/(o.r*1.35),ac=(-dx*o.s+dz*o.c)/o.r,q=Math.hypot(al,ac),k=1-sst(.55,1.05,q);
+h+=-o.d*k+o.rim*Math.exp(-(((q-1.25)/.3)**2));tint+=k*Math.min(1,o.d*3)}}return h};
+const axis=(a,b,f0,f1,st,g)=>{const xs=[];for(let x=f0;x<=f1+1e-6;x+=st)xs.push(x);let s=st,x=f0;while(x>a){s*=g;x-=s;xs.unshift(Math.max(x,a))}s=st;x=xs[xs.length-1];while(x<b){s*=g;x+=s;xs.push(Math.min(x,b))}return xs};
+const XS=axis(-620,620,-1.5,1.5,.04,1.05),ZS=axis(-900,90,-1.2,9.5,.045,1.05),nX=XS.length,nZ=ZS.length;
+{const pos=new Float32Array(nX*nZ*3),col=new Float32Array(nX*nZ*3),idx=new Uint32Array((nX-1)*(nZ-1)*6);let v=0;
+for(let j=0;j<nZ;j++)for(let i=0;i<nX;i++,v++){const x=XS[i],z=ZS[j],fine=Math.abs(x)<4&&z>-3&&z<12;const h=hAt(x,z)+(fine?.004*(R()-.5):0);pos.set([x,h,z],v*3);const t=Math.min(1,tint);col.set([.93-.2*t,.95-.12*t,.98],v*3)}
+let n=0;for(let j=0;j<nZ-1;j++)for(let i=0;i<nX-1;i++){const a=j*nX+i,b=a+1,c=a+nX,d=c+1;idx.set([a,c,b,b,c,d],n);n+=6}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals();
+const snowMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8});
+snowMat.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>','#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;');
+sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vWP;float h31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float spk(vec3 N,vec3 Vd,vec3 L){vec3 c=floor(vWP*60.0);if(h31(c)<0.86)return 0.0;vec3 rn=normalize(N+(vec3(h31(c+1.3),h31(c+7.1),h31(c+3.7))-0.5)*1.4);return pow(max(dot(rn,normalize(L+Vd)),0.0),600.0)*7.0*(1.0-smoothstep(5.0,20.0,length(vWP-cameraPosition)));}`)
+.replace('#include <lights_physical_pars_fragment>',THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );','float dotNL = saturate( ( dot( geometry.normal, directLight.direction ) + 0.15 ) / 1.15 );').replace('vec3 irradiance = dotNL * directLight.color;','vec3 irradiance = dotNL * directLight.color;\n\treflectedLight.directSpecular += directLight.color * spk( geometry.normal, geometry.viewDir, directLight.direction );'))};
+snowMat.customProgramCacheKey=()=>'snow';
+const ground=new THREE.Mesh(g,snowMat);ground.receiveShadow=true;scene.add(ground)}
+
+/* figures: soft shapes blended from ellipsoids, round cones and rings, meshed with surface nets */
+const CO=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]],ED=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+const smin=(a,b,k)=>{if(k<=0)return Math.min(a,b);const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25};
+const rInv=rot=>new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...(rot||[0,0,0]))).invert()).elements;
+const pE=(id,c,r,rot,k=.03,dsp)=>{const e=rInv(rot),m=Math.max(...r)+(dsp?.03:0);return{id,k,lo:c.map(v=>v-m),hi:c.map(v=>v+m),f:(X,Y,Z)=>{const x=X-c[0],y=Y-c[1],z=Z-c[2],a=(e[0]*x+e[3]*y+e[6]*z)/r[0],b=(e[1]*x+e[4]*y+e[7]*z)/r[1],d=(e[2]*x+e[5]*y+e[8]*z)/r[2],k0=Math.hypot(a,b,d),k1=Math.hypot(a/r[0],b/r[1],d/r[2]),v=k1<1e-9?-m:k0*(k0-1)/k1;return dsp?v+dsp(X,Y,Z):v}}};
+const pR=(id,a,b,r1,r2,k=.03,dsp)=>{const bx=b[0]-a[0],by=b[1]-a[1],bz=b[2]-a[2],l2=bx*bx+by*by+bz*bz,rr=r1-r2,a2=l2-rr*rr,il=1/l2,m=Math.max(r1,r2)+(dsp?.03:0);
+return{id,k,lo:[0,1,2].map(i=>Math.min(a[i],b[i])-m),hi:[0,1,2].map(i=>Math.max(a[i],b[i])+m),f:(x,y,z)=>{const px=x-a[0],py=y-a[1],pz=z-a[2],yy=px*bx+py*by+pz*bz,zz=yy-l2,qx=px*l2-bx*yy,qy=py*l2-by*yy,qz=pz*l2-bz*yy,x2=qx*qx+qy*qy+qz*qz,y2=yy*yy*l2,z2=zz*zz*l2,kk=Math.sign(rr)*rr*rr*x2;
+let d;if(Math.sign(zz)*a2*z2>kk)d=Math.sqrt(x2+z2)*il-r2;else if(Math.sign(yy)*a2*y2<kk)d=Math.sqrt(x2+y2)*il-r1;else d=(Math.sqrt(x2*a2*il)+yy*rr)*il-r1;return dsp?d+dsp(x,y,z):d}}};
+const pT=(id,c,R0,r,rot,k=.02,dsp)=>{const e=rInv(rot),m=R0+r+(dsp?.03:0);return{id,k,lo:c.map(v=>v-m),hi:c.map(v=>v+m),f:(X,Y,Z)=>{const x=X-c[0],y=Y-c[1],z=Z-c[2],a=e[0]*x+e[3]*y+e[6]*z,b=e[1]*x+e[4]*y+e[7]*z,d=e[2]*x+e[5]*y+e[8]*z,v=Math.hypot(Math.hypot(a,b)-R0,d)-r;return dsp?v+dsp(X,Y,Z):v}}};
+const build=(P,H,clipY,pal)=>{const lo=[1e3,1e3,1e3],hi=[-1e3,-1e3,-1e3];for(const p of P)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p.lo[i]-.03);hi[i]=Math.max(hi[i],p.hi[i]+.03)}lo[1]=Math.max(lo[1],clipY-2*H);
+const N3=[0,1,2].map(i=>Math.ceil((hi[i]-lo[i])/H)+1),[nx,ny,nz]=N3,NXY=nx*ny,NN=NXY*nz,F=new Float32Array(NN).fill(1),ID=new Uint8Array(NN);
+for(const p of P){const m=2*p.k+2*H,r0=[0,1,2].map(i=>Math.max(0,Math.floor((p.lo[i]-m-lo[i])/H))),r1=[0,1,2].map(i=>Math.min(N3[i]-1,Math.ceil((p.hi[i]+m-lo[i])/H)));
+for(let k=r0[2];k<=r1[2];k++){const z=lo[2]+k*H;for(let j=r0[1];j<=r1[1];j++){const y=lo[1]+j*H,b=nx*(j+ny*k);for(let i=r0[0];i<=r1[0];i++){const d=p.f(lo[0]+i*H,y,z),o=F[b+i];if(d<o)ID[b+i]=p.id;F[b+i]=smin(o,d,p.k)}}}}
+for(let k=0;k<nz;k++)for(let j=0;j<ny;j++){const y=lo[1]+j*H,b=nx*(j+ny*k);for(let i=0;i<nx;i++)F[b+i]=Math.max(F[b+i],clipY-y)}
+const cellV=new Int32Array(NN).fill(-1),pos=[],vid=[],ix=[],cv=new Float32Array(8);
+for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){const id=i+nx*(j+ny*k);let m=0,best=1e9,bi=0;
+for(let c=0;c<8;c++){const o=id+CO[c][0]+nx*CO[c][1]+NXY*CO[c][2],v=F[o];cv[c]=v;if(v<0)m|=1<<c;if(v<best){best=v;bi=o}}
+if(m===0||m===255)continue;let sx=0,sy=0,sz=0,n=0;
+for(const[a,b]of ED)if(((m>>a)&1)!==((m>>b)&1)){const t=cv[a]/(cv[a]-cv[b]);sx+=CO[a][0]+(CO[b][0]-CO[a][0])*t;sy+=CO[a][1]+(CO[b][1]-CO[a][1])*t;sz+=CO[a][2]+(CO[b][2]-CO[a][2])*t;n++}
+cellV[id]=pos.length/3;pos.push(lo[0]+(i+sx/n)*H,lo[1]+(j+sy/n)*H,lo[2]+(k+sz/n)*H);vid.push(ID[bi])}
+const quad=(a,b,c,d,ax,sg)=>{if(a<0||b<0||c<0||d<0)return;const A=a*3,B=b*3,C=c*3,D=d*3,ux=pos[C]-pos[A],uy=pos[C+1]-pos[A+1],uz=pos[C+2]-pos[A+2],vx=pos[D]-pos[B],vy=pos[D+1]-pos[B+1],vz=pos[D+2]-pos[B+2],n=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx][ax];
+if(n*sg>0)ix.push(a,b,c,a,c,d);else ix.push(a,c,b,a,d,c)};
+for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const id=i+nx*(j+ny*k),ins=F[id]<0,sg=ins?1:-1;
+if(ins!==(F[id+1]<0))quad(cellV[id],cellV[id-nx],cellV[id-nx-NXY],cellV[id-NXY],0,sg);
+if(ins!==(F[id+nx]<0))quad(cellV[id],cellV[id-NXY],cellV[id-1-NXY],cellV[id-1],1,sg);
+if(ins!==(F[id+NXY]<0))quad(cellV[id],cellV[id-1],cellV[id-1-nx],cellV[id-nx],2,sg)}
+const smp=(x,y,z)=>{let fx=(x-lo[0])/H,fy=(y-lo[1])/H,fz=(z-lo[2])/H;const i=Math.min(nx-2,Math.max(0,fx|0)),j=Math.min(ny-2,Math.max(0,fy|0)),k=Math.min(nz-2,Math.max(0,fz|0));fx-=i;fy-=j;fz-=k;const id=i+nx*(j+ny*k),L=(a,b,t)=>a+(b-a)*t;
+return L(L(L(F[id],F[id+1],fx),L(F[id+nx],F[id+nx+1],fx),fy),L(L(F[id+NXY],F[id+NXY+1],fx),L(F[id+NXY+nx],F[id+NXY+nx+1],fx),fy),fz)};
+const nv=pos.length/3,nor=new Float32Array(nv*3),col=new Float32Array(nv*3),fz=new Float32Array(nv),PC=pal.map(p=>new THREE.Color(p[0]));
+for(let v=0;v<nv;v++){const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2],e=H*.75;let gx=smp(x+e,y,z)-smp(x-e,y,z),gy=smp(x,y+e,z)-smp(x,y-e,z),gz=smp(x,y,z+e)-smp(x,y,z-e);const gl=Math.hypot(gx,gy,gz)||1;gx/=gl;gy/=gl;gz/=gl;nor.set([gx,gy,gz],v*3);
+const ao=.45+.55*Math.min(1,Math.max(0,smp(x+gx*.025,y+gy*.025,z+gz*.025)/.025)),c=PC[vid[v]],w=1+.06*Math.sin(x*61+y*47)*Math.sin(z*53-y*29);col.set([c.r*ao*w,c.g*ao*w,c.b*ao*w],v*3);fz[v]=pal[vid[v]][1]}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('fz',new THREE.BufferAttribute(fz,1));g.setIndex(ix);return g};
+
+/* their clothes catch the low sun on every edge: a rim term that is strongest against the light, and strongest on wool and fur */
+const FU={uSunV:{value:V(0,0,-1)},uRim:{value:new THREE.Color()}};
+const figMat=side=>{const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92,side});m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,FU);
+sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float fz;varying float vFz;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFz=fz;');
+sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFz;uniform vec3 uSunV,uRim;')
+.replace('#include <lights_physical_pars_fragment>',THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );','float dotNL = saturate( ( dot( geometry.normal, directLight.direction ) + 0.35 ) / 1.35 );'))
+.replace('#include <output_fragment>','{vec3 Vv=normalize(vViewPosition);float fr=pow(1.0-clamp(abs(dot(normal,Vv)),0.0,1.0),4.0);float fw=pow(max(dot(-Vv,uSunV),0.0),2.0);outgoingLight+=uRim*vFz*fr*fw;}\n#include <output_fragment>')};
+m.customProgramCacheKey=()=>'fig';return m};
+const fMat=figMat(THREE.FrontSide),scMat=figMat(THREE.DoubleSide);
+const ribs=(cx,cz,n,a)=>(x,y,z)=>a*Math.sin(Math.atan2(z-cz,x-cx)*n);
+const fuzz=a=>(x,y,z)=>a*(Math.sin(x*173+y*41)*Math.sin(y*157-z*67)*Math.sin(z*191+x*29)+.4*Math.sin(x*97-z*83+y*61));
+const coatF=(x,y,z)=>.006*Math.sin(Math.atan2(z,x)*5+y*2)*(1-sst(.55,1,y))+(z>0&&y<.98?.004*Math.exp(-((x/.007)**2)):0);
+const quilt=(x,y,z)=>.013*Math.pow(Math.abs(Math.cos(Math.PI*y/.115)),10);
+const HALF=Math.PI/2;
+/* the taller one: long wool coat, knit hat with a pompom, burgundy scarf; right hand holds the other's hand, left hand in the pocket */
+const figA=build([
+...[-1,1].map(s=>pR(6,[s*.1,.3,0],[s*.1,.8,0],.07,.08,.02)),
+pR(0,[-.055,.38,.012],[-.04,1.02,0],.2,.145,.06,coatF),pR(0,[.055,.38,.012],[.04,1.02,0],.2,.145,.06,coatF),
+pE(0,[0,1.2,0],[.19,.24,.125],0,.06),pE(0,[0,1.38,-.005],[.215,.12,.12],0,.05),...[-1,1].map(s=>pE(0,[s*.185,1.42,0],[.075,.07,.075],0,.04)),
+pE(0,[0,1.04,0],[.188,.03,.132],0,.02),pR(0,[0,1.46,.012],[0,1.585,.004],.105,.088,.02),
+pE(3,[0,1.565,.004],[.108,.05,.104],[.1,0,0],.015),
+pR(4,[0,1.5,0],[0,1.66,0],.052,.05,.02),pE(4,[0,1.685,0],[.088,.106,.1],0,.02),
+pE(1,[0,1.735,.004],[.091,.082,.098],0,.01,ribs(0,.004,32,.0025)),pT(1,[0,1.705,.004],.088,.02,[HALF,0,0],.008,ribs(0,.004,40,.002)),pE(2,[0,1.83,.012],[.04,.038,.04],0,.012,fuzz(.005)),
+pR(0,[.2,1.42,0],[.265,1.17,.015],.06,.052,.025),pR(0,[.265,1.17,.015],[.325,.975,-.015],.052,.047,.02),pR(0,[.31,1.0,-.012],[.33,.965,-.018],.052,.05,.01),
+pE(5,[.345,.93,-.022],[.033,.05,.03],[0,0,.25],.015),
+pR(0,[-.2,1.42,0],[-.27,1.2,.035],.06,.052,.025),pR(0,[-.27,1.2,.035],[-.19,1.02,-.02],.052,.047,.02)
+],.008,.34,[[0x262a33,.45],[0x8e877a,1.1],[0x9c9486,2.2],[0x6e1c22,.9],[0x3d2b20,1.2],[0x1d1915,.35],[0x22252a,.3]]);
+/* the shorter one: cream quilted down jacket, hood up with a fur ruff, head tilted towards the other */
+const HV=V(-.025,1.53,0),HQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(.12,0,.2)),hp=(x,y,z)=>V(x,y,z).applyQuaternion(HQ).add(HV).toArray(),hr=[.12,0,.2];
+const figB=build([
+...[-1,1].map(s=>pR(4,[s*.09,.3,0],[s*.09,.78,0],.075,.085,.02)),
+pR(0,[0,.64,0],[0,1.14,0],.19,.185,.05,quilt),pE(0,[-.01,1.2,0],[.205,.16,.145],0,.05,quilt),...[-1,1].map(s=>pE(0,[s*.175-.01,1.29,0],[.088,.078,.085],0,.045,quilt)),
+pR(0,[-.01,1.3,.015],[-.018,1.42,.02],.12,.105,.03),
+pE(1,hp(0,.0,.01),[.125,.13,.135],hr,.03),pR(1,hp(0,-.05,.04),[-.014,1.36,.03],.1,.15,.05),
+pT(2,hp(0,-.005,-.095),.112,.04,hr,.015,fuzz(.011)),
+pR(0,[-.19,1.3,0],[-.25,1.07,.005],.068,.06,.025,quilt),pR(0,[-.25,1.07,.005],[-.3,.94,-.015],.06,.055,.02,quilt),pE(3,[-.315,.9,-.028],[.04,.058,.036],[0,0,-.3],.015),
+pR(0,[.19,1.3,0],[.24,1.06,.025],.068,.06,.025,quilt),pR(0,[.24,1.06,.025],[.245,.86,.02],.06,.055,.02,quilt),pE(3,[.248,.81,.02],[.04,.06,.036],0,.015)
+],.008,.34,[[0x34504f,.2],[0x34504f,.45],[0xb8a68e,2.8],[0x8a3a28,.8],[0x23252a,.3]]);
+const people=[];
+for(const[geo,p]of[[figA,PA],[figB,PB]]){const m=new THREE.Mesh(geo,fMat);m.castShadow=m.receiveShadow=true;m.position.set(p.x,hBase(p.x,p.z)-.5,p.z);scene.add(m);people.push(m)}
+/* the scarf's loose end, thrown over the shoulder and fluttering in the wind */
+const SN=16,scG=new THREE.BufferGeometry(),scP=new Float32Array((SN+1)*2*3),scI=[];
+for(let i=0;i<SN;i++){const a=i*2;scI.push(a,a+1,a+2,a+1,a+3,a+2)}
+scG.setAttribute('position',new THREE.BufferAttribute(scP,3));scG.setIndex(scI);
+{const sc=new THREE.Color(0x6e1c22),c=new Float32Array((SN+1)*6);for(let i=0;i<(SN+1)*2;i++)c.set([sc.r,sc.g,sc.b],i*3);scG.setAttribute('color',new THREE.BufferAttribute(c,3));scG.setAttribute('fz',new THREE.BufferAttribute(new Float32Array((SN+1)*2).fill(.9),1))}
+const scarf=new THREE.Mesh(scG,scMat);scarf.castShadow=true;people[0].add(scarf);
+const updScarf=(T,gust)=>{for(let i=0;i<=SN;i++){const t=i/SN,y=1.555-t*.5,z=.095+.05*Math.sin(Math.min(t*3,HALF))+t*t*.04*(1+Math.sin(T*2.1))*gust,x=.035+t*t*(.06+.05*Math.sin(T*1.3))*gust+.012*Math.sin(T*7-t*9)*t*gust,w=.05+.012*t,tw=.35*Math.sin(T*5-t*6)*t*gust;
+scP.set([x-w*Math.cos(tw),y,z-w*Math.sin(tw),x+w*Math.cos(tw),y,z+w*Math.sin(tw)],i*6)}scG.attributes.position.needsUpdate=true;scG.computeVertexNormals()};
+
+/* a few snowy firs on the plateau, off to the sides so their long shadows miss the two */
+const treeMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}),green=new THREE.Color(0x14251f),snowC=new THREE.Color(0xe9eef5),barkM=new THREE.MeshStandardMaterial({color:0x2a1f19,roughness:1});
+for(const[x,z,h]of[[-24,-28,6.5],[-27.5,-24,5.5],[-30,-31,7.2],[26,-30,7],[29.5,-25,5.8]]){
+const g=new THREE.Group(),y0=hBase(x,z)-.1;g.position.set(x,y0,z);g.rotation.y=R()*7;
+const tr=new THREE.Mesh(new THREE.CylinderGeometry(.06*h/5,.1*h/5,h*.4,7),barkM);tr.position.y=h*.2;g.add(tr);
+for(let i=0;i<7;i++){const t=i/7,r=h*.3*(1-t*.82),ch=h*.27,geo=new THREE.ConeGeometry(r,ch,11,3),p=geo.attributes.position,c=new Float32Array(p.count*3);
+for(let k=0;k<p.count;k++){const py=p.getY(k),u=(py+ch/2)/ch,rr=Math.hypot(p.getX(k),p.getZ(k)),j=1+(R()-.5)*.25*(1-u);p.setXYZ(k,p.getX(k)*j,py-(u<.05&&rr>.01?R()*.12*ch:0),p.getZ(k)*j);const s=sst(.25,.8,u+(R()-.5)*.4)*.85*(rr<.01&&u<.05?0:1),cc=green.clone().lerp(snowC,s);c.set([cc.r,cc.g,cc.b],k*3)}
+geo.setAttribute('color',new THREE.BufferAttribute(c,3));geo.computeVertexNormals();const m=new THREE.Mesh(geo,treeMat);m.position.y=h*.18+t*h*.7+ch/2;m.rotation.y=R()*7;g.add(m)}
+g.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});scene.add(g)}
+
+/* light */
+const sunL=new THREE.DirectionalLight(0xffaa66,10);sunL.castShadow=true;sunL.shadow.mapSize.set(4096,2048);
+const sc=sunL.shadow.camera;sc.left=-18;sc.right=18;sc.top=9;sc.bottom=-5;sc.near=1;sc.far=90;sunL.shadow.bias=-.0004;sunL.shadow.normalBias=.03;
+sunL.target.position.set(0,0,-4);scene.add(sunL,sunL.target);
+const hemi=new THREE.HemisphereLight(0x6670b8,0x504048,2.2);scene.add(hemi);
+
+/* air: spindrift streaming low over the snow and diamond dust, both bright only against the sun */
+const AU={uSun:SU.uSun,uT:SU.uT,uW:{value:0},uSC:{value:new THREE.Color()},uPS:{value:800}};
+const airPts=(n,vs,blend)=>{const g=new THREE.BufferGeometry(),a=new Float32Array(n*4);for(let i=0;i<n*4;i++)a[i]=R();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));g.setAttribute('aS',new THREE.BufferAttribute(a,4));
+const p=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:AU,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,vertexShader:'attribute vec4 aS;uniform float uT,uW,uPS;uniform vec3 uSun,uSC;varying vec3 vC;varying float vA;void main(){'+vs+'}',
+fragmentShader:'varying vec3 vC;varying float vA;void main(){float r=length(gl_PointCoord-0.5);gl_FragColor=vec4(vC,vA*smoothstep(0.5,0.0,r));}'}));p.frustumCulled=false;scene.add(p);return p};
+airPts(6000,`float x=mod(aS.x*40.0+uW*(0.55+aS.z*0.9),40.0)-20.0,z=-9.0+aS.y*25.0+sin(uT*0.7+aS.w*20.0)*0.3,y=pow(aS.w,2.5)*0.5+0.02+0.03*sin(uT*3.0+aS.z*30.0);
+float band=smoothstep(0.35,0.9,sin(x*0.22-uW*0.35+z*0.45+aS.w*2.0)*0.5+0.5);vec4 mv=modelViewMatrix*vec4(x,y,z,1.0);gl_Position=projectionMatrix*mv;
+gl_PointSize=clamp(uPS*(0.04+aS.z*0.07)/-mv.z,1.0,48.0);vec3 d=normalize(vec3(x,y,z)-cameraPosition);float fw=pow(max(dot(d,uSun),0.0),5.0);
+vC=uSC*(0.05+1.4*fw)+vec3(0.02,0.025,0.05);vA=band*(1.0-smoothstep(0.15,0.5,y))*0.3*smoothstep(20.0,15.0,abs(x));`);
+airPts(1600,`float x=mod(aS.x*26.0+uW*0.25,26.0)-13.0,y=mod(aS.y*6.0-uT*0.05*(0.5+aS.z),6.0),z=-10.0+aS.w*18.0;vec4 mv=modelViewMatrix*vec4(x,y,z,1.0);gl_Position=projectionMatrix*mv;
+gl_PointSize=clamp(uPS*0.012/-mv.z,1.2,6.0);vec3 d=normalize(vec3(x,y,z)-cameraPosition);float fw=pow(max(dot(d,uSun),0.0),3.0),tw=pow(max(sin(uT*(1.5+aS.z*4.0)+aS.x*60.0),0.0),12.0);
+vC=uSC*(0.2+3.0*fw)*tw*1.5;vA=1.0;`);
+/* breath in the cold air, a small cloud in front of each face now and then */
+const breath=[];for(const[i,hy,ph]of[[0,1.63,0],[1,1.5,1.9]])for(let k=0;k<2;k++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:dot,transparent:true,depthWrite:false,opacity:0,blending:THREE.AdditiveBlending}));s.userData={i,hy,ph:ph+k*.35};scene.add(s);breath.push(s)}
+
+/* post */
+const rt=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType});
+const composer=new THREE.EffectComposer(renderer,rt);composer.setPixelRatio(PR);
+composer.addPass(new THREE.RenderPass(scene,camera));
+const bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.3,.55,2.2);composer.addPass(bloom);
+const finalPass=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{value:0},uExp:{value:1.05},uPx:{value:new THREE.Vector2(1/1024,1/1024)}},
+vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+fragmentShader:'uniform sampler2D tDiffuse;uniform float uTime,uExp;uniform vec2 uPx;varying vec2 vUv;vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(0.0031308,c));}vec3 tm(vec2 u){return aces(texture2D(tDiffuse,u).rgb*uExp);}void main(){vec3 c0=tm(vUv);vec3 bl=(tm(vUv+vec2(uPx.x,0.0))+tm(vUv-vec2(uPx.x,0.0))+tm(vUv+vec2(0.0,uPx.y))+tm(vUv-vec2(0.0,uPx.y)))*0.25;vec3 c=srgb(clamp(c0+(c0-bl)*0.45,0.0,1.0));float v=smoothstep(1.2,0.3,length((vUv-0.5)*vec2(1.2,1.0)));c*=mix(0.62,1.0,v);float g=fract(sin(dot(vUv*vec2(1717.0,1313.0)+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(g-0.5)*0.012;gl_FragColor=vec4(c,1.0);}'});
+composer.addPass(finalPass);
+const resize=()=>{const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight;renderer.setSize(w,h,false);composer.setSize(w,h);finalPass.uniforms.uPx.value.set(1/(w*PR),1/(h*PR));camera.aspect=w/h;camera.fov=w<600?55:42;camera.updateProjectionMatrix();AU.uPS.value=h*PR/(2*Math.tan(camera.fov*Math.PI/360))};
+const ro=new ResizeObserver(resize);ro.observe(canvas);resize();
+
+/* loop */
+const clock=new THREE.Clock(),sunCol=new THREE.Color(),tmp=V(0,0,0),fwd=V(0,0,-1);let T=0,W=0,first=true;
+const frame=()=>{const dt=Math.min(clock.getDelta(),.05);T+=dt;
+if(playing){elT=Math.max(-5,elT-dt*.025);elIn.value=elT;if(Math.round(T*10)%5===0)showEl();if(elT<=-5)setPlay(false)}
+elC+=(elT-elC)*Math.min(1,dt*3);setSun(elC);const sy=sun.y,e=Math.asin(sy);
+const vis=sst(ridgeEl-.004,ridgeEl+.009,e)*sst(-.01,.02,sy),up=sst(-.02,.2,sy),dusk=sst(-.12,.08,sy);
+sunCol.setRGB(1,.36+.45*up,.14+.5*up);sunL.color.copy(sunCol);sunL.intensity=7*vis;sunL.position.copy(sunL.target.position).addScaledVector(sun,40);
+hemi.color.setRGB(.05+.36*dusk,.06+.36*dusk,.14+.58*dusk);hemi.groundColor.setRGB(.06+.26*dusk,.05+.2*dusk,.07+.2*dusk);hemi.intensity=1.6;
+FU.uRim.value.copy(sunCol).multiplyScalar(1.7*vis+.2*dusk);
+scene.fog.color.setRGB(.05+.4*dusk,.045+.22*dusk,.09+.25*dusk);
+starMat.opacity=sst(-.01,-.08,sy);
+const gust=1+.6*Math.sin(T*.31)+.3*Math.sin(T*1.13);W+=dt*gust;AU.uW.value=W;AU.uSC.value.copy(sunCol).multiplyScalar(1.3*vis+.08*dusk);SU.uT.value=T;
+updScarf(T,gust);
+for(const s of breath){const u=s.userData,t=((T*.27+u.ph)%1)*1.3;const p=people[u.i].position;if(t<1){s.position.set(p.x+t*.16,p.y+u.hy+t*.1,p.z-.16-t*.05);s.scale.setScalar(.06+t*.22);
+tmp.copy(s.position).sub(camera.position).normalize();const f=Math.pow(Math.max(tmp.dot(sun),0),4);s.material.color.copy(sunCol).multiplyScalar(.25+2.2*f*vis).add({r:.1,g:.11,b:.16});s.material.opacity=.16*Math.sin(Math.PI*t)}else s.material.opacity=0}
+if(controls.autoRotate){const az=controls.getAzimuthalAngle();if(az>.5)controls.autoRotateSpeed=-Math.abs(controls.autoRotateSpeed);else if(az<-.5)controls.autoRotateSpeed=Math.abs(controls.autoRotateSpeed)}
+controls.update();camera.updateMatrixWorld();FU.uSunV.value.copy(sun).transformDirection(camera.matrixWorldInverse);
+finalPass.uniforms.uTime.value=T%10;composer.render();
+if(first){first=false;load.classList.add('done')}
+requestAnimationFrame(frame)};
+requestAnimationFrame(frame);
+}catch(e){load.textContent='Не получилось запустить 3D на этом устройстве. Попробуй другой браузер или обнови страницу.';console.error(e)}
+}
+</script>
+</body>
+</html>
